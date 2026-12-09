@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>親師整合查詢入口 ‧ School LINE Hub (ITP)</title>
+
+  <meta name="author" content="新北市林口區麗園國小 楊家驊老師 (Chiahua Yang)">
+  <meta name="description" content="Integrated Teaching Platform (ITP) — 掃描統一 QR Code 確認身分，一次免重掃查閱作業繳交、平時成績與段考成績。">
+  <meta name="theme-color" content="#059669">
+
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="shortcut icon" href="favicon.ico">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      background: linear-gradient(160deg, #F0FDF4 0%, #F8FAFC 45%, #EFF6FF 100%);
+      font-variant-numeric: tabular-nums;
+    }
+    .glass-bar {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.08);
+    }
+    .system-card {
+      transition: transform 0.25s var(--ease-spring), box-shadow 0.25s var(--ease-spring), border-color 0.25s ease;
+    }
+    .system-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 32px -12px rgba(15, 23, 42, 0.14);
+    }
+    .system-card:active {
+      transform: scale(0.985);
+    }
+    .tap-target {
+      min-height: 44px;
+    }
+    #qr-reader video {
+      border-radius: 1rem;
+      object-fit: cover;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- 頂部毛玻璃導覽列 -->
+  <header class="sticky top-0 z-40 glass-bar border-b border-slate-200/80 px-4 sm:px-6 py-3">
+    <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <img src="favicon.svg" alt="ITP Portal" class="w-10 h-10 rounded-2xl shadow-sm shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-black text-slate-900 truncate">親師整合查詢入口</h1>
+            <span class="px-2 py-0.5 text-[11px] font-extrabold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">ITP</span>
+          </div>
+          <p class="text-xs text-slate-500 truncate">Integrated Teaching Platform ‧ 一碼通三站</p>
+        </div>
+      </div>
+
+      <div id="headerActions" class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btnHeaderLogout" onclick="logoutAll()" class="hidden tap-target px-3 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition cursor-pointer">
+          登出清除
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast 提示 -->
+  <div id="toast" role="status" aria-live="polite" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-2xl bg-slate-900/95 text-white text-sm font-semibold shadow-xl max-w-[90vw] text-center"></div>
+
+  <main class="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+    <!-- ================================================================= -->
+    <!-- 視圖 1：未登入 / 掃描 QR Code 驗證身分 -->
+    <!-- ================================================================= -->
+    <section id="loginView" class="space-y-5">
+      <div class="glass-card rounded-3xl p-6 sm:p-8 space-y-6">
+        <div class="text-center space-y-2">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+            <span>🔐</span>
+            <span>掃描一次即可查閱三大系統 ‧ 免綁定 LINE 也能使用</span>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-black text-slate-900">請掃描學生專屬查詢 QR Code</h2>
+          <p class="text-sm text-slate-500 leading-relaxed">
+            可掃描任一張通知單或三合一親師查詢小卡，確認身分後即可直接查閱<br class="hidden sm:inline">
+            <span class="font-bold text-slate-700">作業繳交</span>、<span class="font-bold text-slate-700">平時成績</span>與<span class="font-bold text-slate-700">段考成績</span>，無須重複掃碼。
+          </p>
+        </div>
+
+        <!-- 相機掃描區 -->
+        <div id="scannerWrapper" class="hidden space-y-3">
+          <div id="qr-reader" class="w-full overflow-hidden rounded-2xl border-2 border-emerald-200 bg-slate-900"></div>
+          <button type="button" onclick="stopCameraScanner()" class="w-full tap-target py-2.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition cursor-pointer">
+            關閉相機鏡頭
+          </button>
+        </div>
+
+        <!-- 主要登入按鈕群 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button type="button" onclick="startCameraScanner()" class="tap-target py-3.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95">
+            <span>📷</span>
+            <span>開啟相機掃描 QR Code</span>
+          </button>
+
+          <label class="tap-target py-3.5 px-5 rounded-2xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-sm sm:text-base transition flex items-center justify-center gap-2 cursor-pointer active:scale-95">
+            <span>🖼️</span>
+            <span>從相簿選擇 QR Code 圖片</span>
+            <input type="file" id="qrFileInput" accept="image/*" class="hidden" onchange="handleQrFileUpload(event)">
+          </label>
+        </div>
+
+        <!-- 分隔線 -->
+        <div class="relative flex items-center py-1">
+          <div class="flex-grow border-t border-slate-200"></div>
+          <span class="shrink mx-3 text-xs font-bold text-slate-400">或手動輸入統一查詢代碼</span>
+          <div class="flex-grow border-t border-slate-200"></div>
+        </div>
+
+        <!-- 手動輸入代碼表單 -->
+        <form id="manualLoginForm" onsubmit="handleManualLogin(event)" class="space-y-3">
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              id="tokenInput"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="輸入學生專屬查詢代碼（例如：A7K9M2）"
+              class="tap-target flex-1 px-4 py-3 rounded-2xl border border-slate-300 bg-white text-slate-900 font-mono text-base tracking-wider uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+            >
+            <button type="submit" id="btnVerifyToken" class="tap-target px-6 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm sm:text-base transition cursor-pointer active:scale-95 shrink-0">
+              確認身分登入
+            </button>
+          </div>
+
+          <!-- 公用設備資安開關 -->
+          <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 cursor-pointer select-none">
+            <input type="checkbox" id="publicDeviceCheck" class="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+            <span class="text-xs text-slate-600 leading-relaxed">
+              <strong class="text-slate-800">這是公用設備（安親班電腦／公用平板）</strong>：僅於本次瀏覽有效，關閉分頁即自動清除登入狀態。
+            </span>
+          </label>
+        </form>
+
+        <!-- 中樞連線進階展開（未透過 QR 帶入時可手動指定，一般家長可略過） -->
+        <details id="hubSettingsDetails" class="rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3">
+          <summary class="text-xs font-bold text-slate-500 cursor-pointer select-none flex items-center justify-between">
+            <span>⚙️ 進階設定：中樞連線與預覽測試</span>
+            <span id="hubStatusBadge" class="text-[11px] font-semibold text-slate-400">尚未設定中樞網址</span>
+          </summary>
+          <div class="mt-3 pt-3 border-t border-slate-200 space-y-3">
+            <div>
+              <label for="hubApiInput" class="block text-xs font-bold text-slate-600 mb-1">School LINE Hub GAS 網址（通常由 QR Code 自動帶入）</label>
+              <input
+                type="url"
+                id="hubApiInput"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="saveManualHubUrl()" class="tap-target px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold hover:bg-slate-700 transition cursor-pointer">
+                儲存中樞網址
+              </button>
+              <button type="button" onclick="enterDemoMode()" class="tap-target px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold hover:bg-emerald-100 transition cursor-pointer">
+                ✨ 進入預覽體驗模式（展示用）
+              </button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- 資安與隱私保護說明卡 -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-600">
+        <div class="glass-card rounded-2xl p-4 space-y-1">
+          <div class="font-extrabold text-slate-800">🛡️ 姓名去識別化</div>
+          <p class="leading-relaxed">全站僅顯示遮罩姓名（如王○明），保護學生個資安全。</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4 space-y-1">
+          <div class="font-extrabold text-slate-800">🔗 網址零代碼殘留</div>
+          <p class="leading-relaxed">登入後自動洗淨網址列參數，並採同源安全票據交接。</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4 space-y-1">
+          <div class="font-extrabold text-slate-800">💬 免綁定 LINE 可用</div>
+          <p class="leading-relaxed">不綁定 LINE 也能查閱三大系統，通知功能為自由選配。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- 視圖 2：已登入 / 親師整合查詢大廳（選項 A：統一總入口） -->
+    <!-- ================================================================= -->
+    <section id="dashboardView" class="hidden space-y-5">
+
+      <!-- 預覽模式橫幅（僅 Demo 模式顯示） -->
+      <div id="demoBanner" class="hidden rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex items-center justify-between gap-3 text-xs text-amber-900">
+        <div class="font-bold">✨ 目前為「介面預覽體驗模式」（使用範例資料，尚未連結真實班級試算表）。</div>
+        <button type="button" onclick="exitDemoMode()" class="shrink-0 tap-target px-3 py-1.5 rounded-xl bg-amber-200/80 hover:bg-amber-300 font-extrabold text-amber-950 transition cursor-pointer">
+          結束預覽
+        </button>
+      </div>
+
+      <!-- 學生身分確認與多子女切換卡 -->
+      <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5">
+            <div id="studentAvatar" class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-black text-lg flex items-center justify-center shadow-md shadow-emerald-600/20 shrink-0">
+              05
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 id="studentDisplayName" class="text-lg sm:text-xl font-black text-slate-900">王○明</h2>
+                <span id="studentSeatBadge" class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-slate-100 text-slate-700 border border-slate-200">座號 05</span>
+              </div>
+              <p id="loginModeSubtitle" class="text-xs text-slate-500 mt-0.5">身分已驗證 ‧ 點選下方任一系統即可免重掃查閱</p>
+            </div>
+          </div>
+
+          <!-- LINE 通知狀態徽章（選配，不強制綁定） -->
+          <div id="lineStatusBox" class="flex items-center gap-2"></div>
+        </div>
+
+        <!-- 多子女切換列 -->
+        <div id="profileSwitcherWrap" class="pt-3 border-t border-slate-200/80 flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-bold text-slate-400 mr-1">已登入學生：</span>
+          <div id="profileChips" class="flex items-center gap-2 flex-wrap"></div>
+          <button type="button" onclick="openAddChildLogin()" class="tap-target px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer">
+            ＋ 掃碼新增孩子
+          </button>
+        </div>
+      </div>
+
+      <!-- 三大系統入口卡片（選項 A：清楚並列，任選直達） -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between px-1">
+          <h3 class="text-sm font-black text-slate-700 tracking-wide">請選擇要查閱的系統</h3>
+          <span class="text-xs text-slate-400 font-semibold">點擊自動免重掃進入</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4">
+          <!-- 系統 1：作業繳交手札 -->
+          <button type="button" id="cardHw" onclick="launchSystem('hw')" class="system-card glass-card w-full text-left rounded-3xl p-5 sm:p-6 flex items-center justify-between gap-4 border-l-4 border-l-emerald-500 cursor-pointer">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-2xl flex items-center justify-center shrink-0">
+                📚
+              </div>
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-base sm:text-lg font-black text-slate-900">作業繳交手札</span>
+                  <span id="badgeHw" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800">RP_QR_CC_HW</span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-500 leading-snug">
+                  查閱各科準時繳交率、待補交與訂正項目、最近交件足跡
+                </p>
+              </div>
+            </div>
+            <div class="w-10 h-10 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center font-black text-lg shrink-0">
+              →
+            </div>
+          </button>
+
+          <!-- 系統 2：平時成績歷程 -->
+          <button type="button" id="cardDaily" onclick="launchSystem('daily')" class="system-card glass-card w-full text-left rounded-3xl p-5 sm:p-6 flex items-center justify-between gap-4 border-l-4 border-l-sky-500 cursor-pointer">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="w-14 h-14 rounded-2xl bg-sky-50 border border-sky-200 text-2xl flex items-center justify-center shrink-0">
+                📈
+              </div>
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-base sm:text-lg font-black text-slate-900">平時成績歷程</span>
+                  <span id="badgeDaily" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-sky-100 text-sky-800">MPScore-Daily</span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-500 leading-snug">
+                  查閱平時作業與小考分項平均、學習曲線走勢與試卷難易度
+                </p>
+              </div>
+            </div>
+            <div class="w-10 h-10 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center font-black text-lg shrink-0">
+              →
+            </div>
+          </button>
+
+          <!-- 系統 3：段考成績診斷 -->
+          <button type="button" id="cardExam" onclick="launchSystem('exam')" class="system-card glass-card w-full text-left rounded-3xl p-5 sm:p-6 flex items-center justify-between gap-4 border-l-4 border-l-amber-500 cursor-pointer">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-2xl flex items-center justify-center shrink-0">
+                🏆
+              </div>
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-base sm:text-lg font-black text-slate-900">段考成績診斷</span>
+                  <span id="badgeExam" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800">MPScore</span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-500 leading-snug">
+                  查閱定期評量各科得分、跨學期成長軌跡與適性學習診斷建議
+                </p>
+              </div>
+            </div>
+            <div class="w-10 h-10 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center font-black text-lg shrink-0">
+              →
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 底部操作列 -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-slate-500">
+        <span id="sessionStorageHint">🔒 已啟用同源安全交接與去識別化保護</span>
+        <button type="button" onclick="logoutCurrent()" class="tap-target font-bold text-slate-600 hover:text-rose-600 underline underline-offset-4 cursor-pointer">
+          移除目前這位學生登入紀錄
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="py-5 px-4 text-center text-xs text-slate-400">
+    School LINE Hub ‧ Integrated Teaching Platform (ITP) ‧ 新北市林口區麗園國小 楊家驊老師
+  </footer>
+
+  <!-- 隱藏的相簿掃描容器 -->
+  <div id="qr-file-reader" class="hidden"></div>
+
+  <script>
+    // =========================================================================
+    // ITP 親師統一總入口核心引擎 (v1.0.0-ITP)
+    // =========================================================================
+    const STORAGE_KEYS = {
+      PROFILES: 'itp_portal_profiles_v1',
+      ACTIVE_TOKEN: 'itp_portal_active_token_v1',
+      HUB_URL: 'itp_portal_hub_url_v1',
+      PUBLIC_MODE: 'itp_portal_public_mode_v1',
+      HANDOFF: 'itp_hub_handoff_payload' // 同源 30 秒一次性安全交接票據
+    };
+
+    // 預設 ITP 分線三大系統網址（日後中樞 portal_login 回傳網址時會自動覆蓋）
+    const DEFAULT_SYSTEMS = {
+      hw: {
+        name: '作業繳交手札',
+        url: 'https://chy23.github.io/RP_QR_CC_HW/ITP/parent.html',
+        apiUrl: '',
+        enabled: true
+      },
+      daily: {
+        name: '平時成績歷程',
+        url: 'https://chy23.github.io/MPScore-Daily/ITP/parent.html',
+        apiUrl: '',
+        enabled: true
+      },
+      exam: {
+        name: '段考成績診斷',
+        url: 'https://chy23.github.io/MPScore/ITP/parent.html',
+        apiUrl: '',
+        enabled: true
+      }
+    };
+
+    let html5QrScanner = null;
+    let isDemoMode = false;
+    let state = {
+      hubUrl: '',
+      publicMode: false,
+      profiles: [], // [{ token, seatNo, studentName, isBound, bindUrl, systems, verifiedAt }]
+      activeToken: ''
+    };
+
+    function getStore() {
+      return state.publicMode ? sessionStorage : localStorage;
+    }
+
+    function showToast(msg, duration = 3000) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), duration);
+    }
+
+    function normalizeGasUrl(raw) {
+      if (!raw) return '';
+      const trimmed = raw.trim();
+      if (/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(trimmed)) return trimmed;
+      if (/^[A-Za-z0-9_-]{20,}$/.test(trimmed)) {
+        return 'https://script.google.com/macros/s/' + trimmed + '/exec';
+      }
+      return trimmed;
+    }
+
+    function isSafeHttpUrl(url) {
+      try {
+        const u = new URL(url);
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function maskNameClient(name) {
+      const n = (name || '').trim();
+      if (!n) return '學生';
+      if (n.includes('○') || n.includes('O')) return n;
+      if (n.length === 2) return n[0] + '○';
+      if (n.length >= 3) return n[0] + '○'.repeat(n.length - 2) + n[n.length - 1];
+      return n;
+    }
+
+    function loadPersistedState() {
+      if (sessionStorage.getItem(STORAGE_KEYS.PUBLIC_MODE) === '1') {
+        state.publicMode = true;
+      }
+      const pubCheckbox = document.getElementById('publicDeviceCheck');
+      if (pubCheckbox) pubCheckbox.checked = state.publicMode;
+
+      const store = getStore();
+      state.hubUrl = store.getItem(STORAGE_KEYS.HUB_URL) || localStorage.getItem(STORAGE_KEYS.HUB_URL) || '';
+      try {
+        const raw = store.getItem(STORAGE_KEYS.PROFILES);
+        state.profiles = raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        state.profiles = [];
+      }
+      state.activeToken = store.getItem(STORAGE_KEYS.ACTIVE_TOKEN) || (state.profiles[0] ? state.profiles[0].token : '');
+      updateHubStatusUI();
+    }
+
+    function persistState() {
+      const store = getStore();
+      if (state.publicMode) {
+        sessionStorage.setItem(STORAGE_KEYS.PUBLIC_MODE, '1');
+        localStorage.removeItem(STORAGE_KEYS.PROFILES);
+        localStorage.removeItem(STORAGE_KEYS.ACTIVE_TOKEN);
+      } else {
+        sessionStorage.removeItem(STORAGE_KEYS.PUBLIC_MODE);
+      }
+      if (state.hubUrl) store.setItem(STORAGE_KEYS.HUB_URL, state.hubUrl);
+      store.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(state.profiles));
+      store.setItem(STORAGE_KEYS.ACTIVE_TOKEN, state.activeToken);
+    }
+
+    function updateHubStatusUI() {
+      const badge = document.getElementById('hubStatusBadge');
+      const input = document.getElementById('hubApiInput');
+      if (input) input.value = state.hubUrl || '';
+      if (!badge) return;
+      if (state.hubUrl) {
+        badge.textContent = '🟢 已設定中樞網址';
+        badge.className = 'text-[11px] font-bold text-emerald-600';
+      } else {
+        badge.textContent = '尚未設定中樞網址';
+        badge.className = 'text-[11px] font-semibold text-slate-400';
+      }
+    }
+
+    function saveManualHubUrl() {
+      const raw = document.getElementById('hubApiInput').value.trim();
+      if (!raw) {
+        showToast('請先貼上 School LINE Hub 的 GAS 網址');
+        return;
+      }
+      const normalized = normalizeGasUrl(raw);
+      if (!isSafeHttpUrl(normalized)) {
+        showToast('中樞網址格式不正確，請確認是否為有效的 HTTPS 網址');
+        return;
+      }
+      state.hubUrl = normalized;
+      localStorage.setItem(STORAGE_KEYS.HUB_URL, state.hubUrl);
+      updateHubStatusUI();
+      showToast('✅ 中樞網址已儲存');
+    }
+
+    // -------------------------------------------------------------------------
+    // 解析 QR Code 內容（支援完整 URL 或純代碼）
+    // -------------------------------------------------------------------------
+    function parseQrPayload(text) {
+      const raw = (text || '').trim();
+      if (!raw) return { token: '', hubUrl: '' };
+      try {
+        const u = new URL(raw);
+        const token = (u.searchParams.get('t') || u.searchParams.get('token') || u.searchParams.get('code') || '').trim().toUpperCase();
+        const hubRaw = (u.searchParams.get('h') || u.searchParams.get('hub') || u.searchParams.get('api') || '').trim();
+        return { token, hubUrl: normalizeGasUrl(hubRaw) };
+      } catch (e) {
+        const clean = raw.replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
+        return { token: clean, hubUrl: '' };
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 呼叫中樞驗證（優先嘗試新 portal_login，若舊版中樞自動相容 check_student_binding）
+    // -------------------------------------------------------------------------
+    async function verifyWithHub(token, hubUrlOverride) {
+      const cleanToken = (token || '').trim().toUpperCase();
+      if (cleanToken.length < 4) {
+        showToast('查詢代碼格式不正確，請重新確認');
+        return;
+      }
+
+      const activeHub = normalizeGasUrl(hubUrlOverride || state.hubUrl);
+      if (!activeHub) {
+        showToast('尚未設定中樞網址，請掃描完整通知單 QR Code 或於下方進階設定填入');
+        document.getElementById('hubSettingsDetails').open = true;
+        return;
+      }
+
+      state.hubUrl = activeHub;
+      updateHubStatusUI();
+
+      const btn = document.getElementById('btnVerifyToken');
+      const oldLabel = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '驗證身分中…';
+      }
+
+      try {
+        // 優先呼叫 ITP 新端點 portal_login
+        let res = await fetch(`${activeHub}?action=portal_login&token=${encodeURIComponent(cleanToken)}`);
+        let data = await res.json();
+
+        // 若中樞尚未升級至 ITP Core.js，自動降級相容現有 check_student_binding
+        if (data && data.status === 'unauthorized') {
+          res = await fetch(`${activeHub}?action=check_student_binding&token=${encodeURIComponent(cleanToken)}`);
+          data = await res.json();
+        }
+
+        if (!data || data.status !== 'success') {
+          showToast((data && data.message) || '驗證失敗：代碼無效或已停用');
+          return;
+        }
+
+        if (!data.studentName && !data.seatNo && !data.systems) {
+          showToast('目前中樞後端尚未升級至 ITP 總入口模式，請使用「預覽體驗模式」或升級 Core.js');
+          return;
+        }
+
+        const profile = {
+          token: cleanToken,
+          seatNo: data.seatNo || '--',
+          studentName: maskNameClient(data.studentName || '學生'),
+          isBound: !!data.isBound,
+          bindUrl: data.bindUrl && isSafeHttpUrl(data.bindUrl) ? data.bindUrl : '',
+          systems: mergeSystemsConfig(data.systems),
+          verifiedAt: Date.now()
+        };
+
+        upsertProfile(profile);
+        isDemoMode = false;
+        renderDashboard();
+        showToast(`✅ 歡迎，${profile.studentName} 家長！`);
+      } catch (err) {
+        console.error(err);
+        showToast('連線中樞失敗，請檢查網路或中樞部署網址');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = oldLabel || '確認身分登入';
+        }
+      }
+    }
+
+    function mergeSystemsConfig(remoteSystems) {
+      const merged = JSON.parse(JSON.stringify(DEFAULT_SYSTEMS));
+      if (!remoteSystems || typeof remoteSystems !== 'object') return merged;
+      ['hw', 'daily', 'exam'].forEach(key => {
+        if (remoteSystems[key]) {
+          merged[key] = Object.assign({}, merged[key], remoteSystems[key]);
+        }
+      });
+      return merged;
+    }
+
+    function upsertProfile(profile) {
+      const idx = state.profiles.findIndex(p => p.token === profile.token);
+      if (idx >= 0) state.profiles[idx] = profile;
+      else state.profiles.push(profile);
+      state.activeToken = profile.token;
+      persistState();
+    }
+
+    function handleManualLogin(e) {
+      e.preventDefault();
+      state.publicMode = document.getElementById('publicDeviceCheck').checked;
+      const val = document.getElementById('tokenInput').value.trim();
+      const parsed = parseQrPayload(val);
+      verifyWithHub(parsed.token, parsed.hubUrl);
+    }
+
+    // -------------------------------------------------------------------------
+    // 相機與相簿 QR Code 掃描
+    // -------------------------------------------------------------------------
+    async function startCameraScanner() {
+      if (typeof Html5Qrcode === 'undefined') {
+        showToast('掃碼模組載入中，請稍候 1 秒再試');
+        return;
+      }
+      const wrapper = document.getElementById('scannerWrapper');
+      wrapper.classList.remove('hidden');
+
+      try {
+        if (html5QrScanner) await stopCameraScanner();
+        html5QrScanner = new Html5Qrcode('qr-reader');
+        await html5QrScanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 240, height: 240 } },
+          async (decodedText) => {
+            await stopCameraScanner();
+            state.publicMode = document.getElementById('publicDeviceCheck').checked;
+            const parsed = parseQrPayload(decodedText);
+            if (!parsed.token) {
+              showToast('無法辨識此 QR Code 中的查詢代碼');
+              return;
+            }
+            verifyWithHub(parsed.token, parsed.hubUrl);
+          },
+          () => {}
+        );
+      } catch (err) {
+        wrapper.classList.add('hidden');
+        showToast('無法開啟相機（請確認權限，或改用「從相簿選擇 QR Code 圖片」）', 4000);
+      }
+    }
+
+    async function stopCameraScanner() {
+      const wrapper = document.getElementById('scannerWrapper');
+      if (html5QrScanner) {
+        try {
+          await html5QrScanner.stop();
+          await html5QrScanner.clear();
+        } catch (e) {}
+        html5QrScanner = null;
+      }
+      wrapper.classList.add('hidden');
+    }
+
+    async function handleQrFileUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      if (typeof Html5Qrcode === 'undefined') {
+        showToast('掃碼模組載入中，請稍候再試');
+        return;
+      }
+      try {
+        const fileScanner = new Html5Qrcode('qr-file-reader');
+        const decodedText = await fileScanner.scanFile(file, true);
+        fileScanner.clear();
+        state.publicMode = document.getElementById('publicDeviceCheck').checked;
+        const parsed = parseQrPayload(decodedText);
+        if (!parsed.token) {
+          showToast('圖片中未找到有效的查詢代碼');
+          return;
+        }
+        verifyWithHub(parsed.token, parsed.hubUrl);
+      } catch (err) {
+        showToast('無法從這張圖片辨識 QR Code，請選擇更清晰的截圖或照片');
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 預覽體驗模式（讓老師立即可見完整大廳互動）
+    // -------------------------------------------------------------------------
+    function enterDemoMode() {
+      isDemoMode = true;
+      state.profiles = [
+        {
+          token: 'DEMO05A8',
+          seatNo: '05',
+          studentName: '王○明',
+          isBound: true,
+          bindUrl: '',
+          systems: JSON.parse(JSON.stringify(DEFAULT_SYSTEMS)),
+          verifiedAt: Date.now()
+        },
+        {
+          token: 'DEMO12K4',
+          seatNo: '12',
+          studentName: '王○華',
+          isBound: false,
+          bindUrl: 'https://line.me/',
+          systems: JSON.parse(JSON.stringify(DEFAULT_SYSTEMS)),
+          verifiedAt: Date.now()
+        }
+      ];
+      state.activeToken = 'DEMO05A8';
+      renderDashboard();
+      showToast('✨ 已進入 ITP 親師總入口預覽模式');
+    }
+
+    function exitDemoMode() {
+      isDemoMode = false;
+      loadPersistedState();
+      renderView();
+    }
+
+    // -------------------------------------------------------------------------
+    // 畫面渲染（大廳視圖 / 多子女切換）
+    // -------------------------------------------------------------------------
+    function getActiveProfile() {
+      return state.profiles.find(p => p.token === state.activeToken) || state.profiles[0] || null;
+    }
+
+    function renderView() {
+      const active = getActiveProfile();
+      if (active) renderDashboard();
+      else renderLogin();
+    }
+
+    function renderLogin() {
+      document.getElementById('loginView').classList.remove('hidden');
+      document.getElementById('dashboardView').classList.add('hidden');
+      document.getElementById('btnHeaderLogout').classList.add('hidden');
+      document.getElementById('demoBanner').classList.add('hidden');
+    }
+
+    function renderDashboard() {
+      const profile = getActiveProfile();
+      if (!profile) return renderLogin();
+
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('dashboardView').classList.remove('hidden');
+      document.getElementById('btnHeaderLogout').classList.remove('hidden');
+      document.getElementById('demoBanner').classList.toggle('hidden', !isDemoMode);
+
+      const paddedSeat = String(profile.seatNo || '--').padStart(2, '0');
+      document.getElementById('studentAvatar').textContent = paddedSeat;
+      document.getElementById('studentDisplayName').textContent = profile.studentName;
+      document.getElementById('studentSeatBadge').textContent = `座號 ${paddedSeat}`;
+
+      // LINE 綁定狀態（選配，不阻擋使用，使用安全 DOM 建構）
+      const lineBox = document.getElementById('lineStatusBox');
+      lineBox.replaceChildren();
+      if (profile.isBound) {
+        const badge = document.createElement('span');
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-extrabold';
+        badge.textContent = '🟢 已開啟 LINE 主動通知';
+        lineBox.appendChild(badge);
+      } else if (profile.bindUrl && isSafeHttpUrl(profile.bindUrl)) {
+        const link = document.createElement('a');
+        link.href = profile.bindUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'tap-target inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#06C755] hover:bg-[#05b34c] text-white text-xs font-extrabold shadow-sm transition';
+        link.textContent = '💬 選配開啟 LINE 通知';
+        lineBox.appendChild(link);
+      } else {
+        const badge = document.createElement('span');
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold';
+        badge.textContent = '⚪ 未綁定 LINE（不影響查閱）';
+        lineBox.appendChild(badge);
+      }
+
+      // 多子女切換列（使用安全 DOM 建構）
+      const chipsEl = document.getElementById('profileChips');
+      chipsEl.replaceChildren();
+      state.profiles.forEach(p => {
+        const isActive = p.token === profile.token;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tap-target px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ' + (
+          isActive
+            ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+        );
+        const seat = String(p.seatNo || '--').padStart(2, '0');
+        btn.textContent = `${p.studentName}（${seat}號）`;
+        btn.addEventListener('click', () => switchProfile(p.token));
+        chipsEl.appendChild(btn);
+      });
+
+      // 依設定顯示/隱藏各系統卡片
+      const sys = profile.systems || DEFAULT_SYSTEMS;
+      document.getElementById('cardHw').classList.toggle('hidden', sys.hw && sys.hw.enabled === false);
+      document.getElementById('cardDaily').classList.toggle('hidden', sys.daily && sys.daily.enabled === false);
+      document.getElementById('cardExam').classList.toggle('hidden', sys.exam && sys.exam.enabled === false);
+
+      const hint = document.getElementById('sessionStorageHint');
+      hint.textContent = state.publicMode
+        ? '🔒 公用設備模式：關閉分頁自動登出 ‧ 網址零代碼交接'
+        : '🔒 已啟用同源安全交接與姓名去識別化保護';
+    }
+
+    function switchProfile(token) {
+      state.activeToken = token;
+      if (!isDemoMode) persistState();
+      renderDashboard();
+    }
+
+    function openAddChildLogin() {
+      document.getElementById('loginView').classList.remove('hidden');
+      document.getElementById('dashboardView').classList.add('hidden');
+      document.getElementById('tokenInput').value = '';
+    }
+
+    function logoutCurrent() {
+      if (isDemoMode) return exitDemoMode();
+      const current = getActiveProfile();
+      if (!current) return;
+      state.profiles = state.profiles.filter(p => p.token !== current.token);
+      state.activeToken = state.profiles[0] ? state.profiles[0].token : '';
+      persistState();
+      renderView();
+      showToast('已清除該位學生之登入紀錄');
+    }
+
+    function logoutAll() {
+      if (isDemoMode) return exitDemoMode();
+      state.profiles = [];
+      state.activeToken = '';
+      localStorage.removeItem(STORAGE_KEYS.PROFILES);
+      localStorage.removeItem(STORAGE_KEYS.ACTIVE_TOKEN);
+      sessionStorage.removeItem(STORAGE_KEYS.PROFILES);
+      sessionStorage.removeItem(STORAGE_KEYS.ACTIVE_TOKEN);
+      sessionStorage.removeItem(STORAGE_KEYS.HANDOFF);
+      renderLogin();
+      showToast('已安全登出並清除本機登入紀錄');
+    }
+
+    // -------------------------------------------------------------------------
+    // 啟動子系統（採用同源 30 秒一次性 sessionStorage 安全交接，網址零 Token）
+    // -------------------------------------------------------------------------
+    function launchSystem(sysKey) {
+      const profile = getActiveProfile();
+      if (!profile) return;
+
+      const sys = (profile.systems && profile.systems[sysKey]) || DEFAULT_SYSTEMS[sysKey];
+      if (!sys || !sys.url || !isSafeHttpUrl(sys.url)) {
+        showToast('此系統尚未設定有效網址');
+        return;
+      }
+
+      if (isDemoMode) {
+        showToast(`預覽模式：正式啟用後將免重掃直達「${sys.name}」`, 3200);
+        return;
+      }
+
+      // 寫入 30 秒有效的一次性同源交接票據（避免 Token 暴露於網址與瀏覽紀錄）
+      const handoff = {
+        token: profile.token,
+        apiUrl: sys.apiUrl || '',
+        sysKey: sysKey,
+        returnUrl: window.location.origin + window.location.pathname,
+        expiresAt: Date.now() + 30000
+      };
+      try {
+        sessionStorage.setItem(STORAGE_KEYS.HANDOFF, JSON.stringify(handoff));
+      } catch (e) {}
+
+      // 乾淨跳轉（不把 Token 放在 URL）
+      const targetUrl = new URL(sys.url);
+      targetUrl.searchParams.set('from', 'hub');
+      window.location.href = targetUrl.toString();
+    }
+
+    // -------------------------------------------------------------------------
+    // 初始化（讀取網址參數並立即洗淨網址列）
+    // -------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      loadPersistedState();
+
+      const params = new URLSearchParams(window.location.search);
+      const urlToken = (params.get('t') || params.get('token') || params.get('code') || '').trim().toUpperCase();
+      const urlHub = (params.get('h') || params.get('hub') || '').trim();
+      const isDemoParam = params.get('demo') === '1';
+
+      // 資安防護：讀取後立即洗淨網址列參數，防止截圖外流專屬代碼
+      if (urlToken || urlHub) {
+        const cleanUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+
+      if (urlHub) {
+        const normalizedHub = normalizeGasUrl(urlHub);
+        if (isSafeHttpUrl(normalizedHub)) {
+          state.hubUrl = normalizedHub;
+          localStorage.setItem(STORAGE_KEYS.HUB_URL, state.hubUrl);
+          updateHubStatusUI();
+        }
+      }
+
+      if (isDemoParam) {
+        enterDemoMode();
+      } else if (urlToken) {
+        verifyWithHub(urlToken, state.hubUrl);
+      } else {
+        renderView();
+      }
+    });
+  </script>
+</body>
+</html>
